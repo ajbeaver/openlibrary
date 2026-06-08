@@ -245,6 +245,46 @@ class TestAccountVerify:
 class TestAccountLoginSetCookies:
     """Tests for the set_cookies helper on account_login."""
 
+    @mock.patch("openlibrary.plugins.upstream.account.stats")
+    @mock.patch("openlibrary.plugins.upstream.account.OpenLibraryAccount.get_by_email", return_value=None)
+    @mock.patch("openlibrary.plugins.upstream.account.audit_accounts")
+    @mock.patch("openlibrary.plugins.upstream.account.web")
+    def test_successful_audit_sets_session_cookie_when_email_lookup_fails(
+        self,
+        mock_web,
+        mock_audit_accounts,
+        _mock_get_by_email,
+        mock_stats,
+    ):
+        audit = {
+            "authenticated": True,
+            "special_access": False,
+            "ia_email": "ia@example.com",
+            "ol_email": "legacy@example.com",
+            "ia_username": "ia-user",
+            "ol_username": "legacy-user",
+            "link": "@ia-user",
+        }
+        mock_audit_accounts.return_value = audit
+        mock_web.ctx.env.get.return_value = None
+        mock_web.ctx.conn.get_auth_token.return_value = "auth-token"
+        mock_web.seeother.side_effect = RuntimeError("redirect")
+
+        with pytest.raises(RuntimeError, match="redirect"):
+            account_login().login(
+                username="ia@example.com",
+                password="valid-password",
+                redirect="/account/books",
+            )
+
+        mock_audit_accounts.assert_called_once()
+        mock_web.seeother.assert_called_once_with("/account/books")
+        mock_web.setcookie.assert_any_call(
+            account.config.login_cookie_name,
+            "auth-token",
+            expires="",
+        )
+
     @mock.patch("openlibrary.plugins.upstream.account.web")
     def test_truthy_value_uses_expires(self, mock_web):
         handler = account_login()

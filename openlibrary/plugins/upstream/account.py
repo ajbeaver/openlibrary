@@ -644,9 +644,10 @@ class account_login(delegate.page):
             )
         email = email or audit.get("ia_email") or audit.get("ol_email")
 
-        if ol_account := OpenLibraryAccount.get_by_email(email):
-            _set_login_cookies(audit, ol_account, remember=remember)
+        ol_account = OpenLibraryAccount.get_by_email(email)
+        _set_login_cookies(audit, ol_account, remember=remember)
 
+        if ol_account:
             if web.cookies().get("pda"):
                 add_flash_message(
                     "info",
